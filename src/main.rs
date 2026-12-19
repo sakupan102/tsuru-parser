@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut pcap_reader = PcapReader::new(file)?;
     let mut writer = BufWriter::new(io::stdout().lock());
     while let Some(packet) = pcap_reader.next_packet() {
-        let packet = packet.unwrap();
+        let packet = packet?;
         let captured_time = packet.timestamp();
         let parsed_packet = SlicedPacket::from_ethernet(packet.data())?;
         let maybe_udp = parsed_packet.transport;
@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         if !is_valid_payload(payload) {
             continue;
         }
-        let parsed_payload = parse_payload(payload);
+        let parsed_payload = parse_payload(payload)?;
         write_payload(&parsed_payload, &mut writer)?;
     }
 
@@ -52,18 +52,17 @@ fn is_valid_payload(payload: &[u8]) -> bool {
     return payload.starts_with(b"B6034") && payload.len() == 215;
 }
 
-fn parse_payload(payload: &[u8]) -> Payload {
-    // エラー処理をちゃんとやる。
-    let issue = payload[5..17].try_into().expect("12-byte issue code");
+fn parse_payload(payload: &[u8]) -> Result<Payload, Box<dyn Error>> {
+    let issue = payload[5..17].try_into()?;
     let bids = parse_levels(&payload[29..89]);
     let asks = parse_levels(&payload[96..156]);
     let accepted_time = parse_timestamps(&payload[206..214]);
-    return Payload {
+    Ok(Payload {
         accepted_time,
         issue,
         bids,
         asks,
-    };
+    })
 }
 
 // levelのarrayがコピーされていないか調べる
