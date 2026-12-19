@@ -38,8 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             continue;
         }
         let payload = udp.payload();
-        // TODO: validateは関数化する。
-        if !payload.starts_with(b"B6034") || payload.len() != 215 {
+        if !is_valid_payload(payload) {
             continue;
         }
         let parsed_payload = parse_payload(payload);
@@ -48,6 +47,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     Ok(())
+}
+
+fn is_valid_payload(payload: &[u8]) -> bool {
+    return payload.starts_with(b"B6034") && payload.len() == 215;
 }
 
 fn parse_payload(payload: &[u8]) -> Payload {
