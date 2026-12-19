@@ -24,6 +24,7 @@ struct Payload {
 fn main() -> Result<(), Box<dyn Error>> {
     let file = File::open("assets/mdf-kospi200.20110216-0.pcap")?;
     let mut pcap_reader = PcapReader::new(file)?;
+    let mut writer = BufWriter::new(io::stdout().lock());
     while let Some(packet) = pcap_reader.next_packet() {
         let packet = packet.unwrap();
         let captured_time = packet.timestamp();
@@ -41,7 +42,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             continue;
         }
         let parsed_payload = parse_payload(payload);
-        let mut writer = BufWriter::new(io::stdout().lock());
         write_payload(&parsed_payload, &mut writer)?;
     }
 
