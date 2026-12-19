@@ -14,7 +14,6 @@ struct Level {
     quantity: u32,
 }
 
-// TODO: bids, asksは固定長なのでarrayを用意する。
 struct Payload {
     accepted_time: Duration,
     issue: [u8; 12],
