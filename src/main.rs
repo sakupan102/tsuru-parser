@@ -65,8 +65,7 @@ fn parse_payload(payload: &[u8]) -> Result<Payload, Box<dyn Error>> {
     })
 }
 
-// levelのarrayがコピーされていないか調べる
-// RVOが働いているか？
+// TODO: RVOが働いているか調べる。
 fn parse_levels(levels: &[u8]) -> [Level; 5] {
     let mut offset = 0;
     let mut parsed_levels: [Level; 5] = Default::default();
@@ -88,7 +87,8 @@ fn parse_digits(data: &[u8]) -> u32 {
     return quantity;
 }
 
-// quote accepted timeは KSTなのでUTCに変換。
+// TODO: quote accepted timeは KSTなのでUTCに変換。
+// TODO: ここもRVOが働くのか調べる。
 fn parse_timestamps(timestamp_bytes: &[u8]) -> Duration {
     let hours = parse_digits(&timestamp_bytes[..2]);
     let minutes = parse_digits(&timestamp_bytes[2..4]);
