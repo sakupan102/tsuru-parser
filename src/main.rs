@@ -3,6 +3,7 @@ use pcap_file::pcap::PcapReader;
 
 use std::{
     collections::BTreeMap,
+    env::args_os,
     error::Error,
     fs::File,
     io::{self, BufWriter, Write},
@@ -23,8 +24,15 @@ struct Payload {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // TODO: reorder時のフラグ処理を追加。
-    let reorder = true;
+    let mut reorder = false;
+    for arg in args_os().skip(1) {
+        match arg.to_str() {
+            Some("-r") => reorder = true,
+            _ => {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "Unknown argument").into());
+            }
+        };
+    }
     let file = File::open("assets/mdf-kospi200.20110216-0.pcap")?;
     let mut pcap_reader = PcapReader::new(file)?;
     let mut writer = BufWriter::new(io::stdout().lock());
