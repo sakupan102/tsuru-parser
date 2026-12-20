@@ -41,7 +41,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             write_payload(&parsed_payload, &mut writer)?;
             continue;
         }
-        // TODO: popオプションの比較
         while let Some(pending_quote) = pending_quotes.first_entry() {
             if *pending_quote.key() >= captured_time - REORDER_WINDOW {
                 break;
