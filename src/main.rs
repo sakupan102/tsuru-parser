@@ -98,8 +98,8 @@ fn parse_levels(levels: &[u8]) -> [Level; 5] {
     let mut parsed_levels: [Level; 5] = Default::default();
     // TODO:そもそもintに変換すべきかという問題を検討。
     for i in 0..5 {
-        let quantity = parse_digits(&levels[offset..offset + 5]);
-        let price = parse_digits(&levels[offset + 5..offset + 12]);
+        let price = parse_digits(&levels[offset..offset + 5]);
+        let quantity = parse_digits(&levels[offset + 5..offset + 12]);
         offset += 12;
         parsed_levels[i] = Level { quantity, price };
     }
