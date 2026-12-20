@@ -37,6 +37,6 @@ fn trim_leading_zeros(digits: &[u8]) -> &[u8] {
     let start = digits
         .iter()
         .position(|&digit| digit != b'0')
-        .unwrap_or(digits.len() - 1);
+        .unwrap_or(digits.len().saturating_sub(1));
     &digits[start..]
 }

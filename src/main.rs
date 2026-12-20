@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::env;
 use std::error::Error;
 use std::fs::File;
-use std::io::{self, BufWriter};
+use std::io::{self, BufWriter, Write};
 use std::time::Duration;
 
 use pcap_file::pcap::PcapReader;
@@ -35,8 +35,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             output::write_payload(&parsed_payload, &mut writer)?;
             continue;
         }
+        let cutoff = captured_time.saturating_sub(REORDER_WINDOW);
         while let Some(pending_quote_list) = pending_quotes.first_entry() {
-            if *pending_quote_list.key() >= captured_time - REORDER_WINDOW {
+            if *pending_quote_list.key() >= cutoff {
                 break;
             }
             for payload in pending_quote_list.get() {
@@ -49,11 +50,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             .or_default()
             .push(parsed_payload);
     }
-    for (_, pending_quote) in pending_quotes {
-        for payload in pending_quote {
+    for quotes in pending_quotes.into_values() {
+        for payload in quotes {
             output::write_payload(&payload, &mut writer)?;
         }
     }
+    writer.flush()?;
     Ok(())
 }
 
@@ -65,7 +67,7 @@ fn parse_reorder_flag() -> io::Result<bool> {
             _ => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    "Unknown argument",
+                    format!("Unknown argument: {arg:?}"),
                 ));
             }
         }
