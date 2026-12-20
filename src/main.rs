@@ -143,7 +143,8 @@ fn convert_accepted_time(captured_utc: &Duration, accepted_kst: Duration) -> Dur
 
 fn write_payload(packet: &Payload, writer: &mut impl Write) -> io::Result<()> {
     write!(writer, "{}", String::from_utf8_lossy(&packet.issue))?;
-    let secs = packet.accepted_time.as_secs();
+    let kst = packet.accepted_time + Duration::from_hours(9);
+    let secs = kst.as_secs();
     write!(
         writer,
         " {:02}:{:02}:{:02}.{:02}",
