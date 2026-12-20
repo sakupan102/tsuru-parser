@@ -1,12 +1,13 @@
+use etherparse::{SlicedPacket, TransportSlice};
+use pcap_file::pcap::PcapReader;
+
 use std::{
+    collections::BTreeMap,
     error::Error,
     fs::File,
     io::{self, BufWriter, Write},
     time::Duration,
 };
-
-use etherparse::{SlicedPacket, TransportSlice};
-use pcap_file::pcap::PcapReader;
 
 #[derive(Default)]
 struct Level {
@@ -22,9 +23,12 @@ struct Payload {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // TODO: reorder時のフラグ処理を追加。
+    let reorder = true;
     let file = File::open("assets/mdf-kospi200.20110216-0.pcap")?;
     let mut pcap_reader = PcapReader::new(file)?;
     let mut writer = BufWriter::new(io::stdout().lock());
+    let mut pending_quotes: BTreeMap<Duration, Payload> = BTreeMap::new();
     while let Some(packet) = pcap_reader.next_packet() {
         let packet = packet?;
         let captured_time = packet.timestamp();
@@ -41,10 +45,24 @@ fn main() -> Result<(), Box<dyn Error>> {
         if !is_valid_payload(payload) {
             continue;
         }
-        let parsed_payload = parse_payload(payload)?;
-        write_payload(&parsed_payload, &mut writer)?;
+        let parsed_payload = parse_payload(payload, &captured_time)?;
+        if !reorder {
+            write_payload(&parsed_payload, &mut writer)?;
+            continue;
+        }
+        // TODO: popオプションの比較
+        while let Some(pending_quote) = pending_quotes.first_entry() {
+            if *pending_quote.key() >= captured_time - Duration::from_secs(3) {
+                break;
+            }
+            write_payload(pending_quote.get(), &mut writer)?;
+            pending_quote.remove();
+        }
+        pending_quotes.insert(parsed_payload.accepted_time, parsed_payload);
     }
-
+    for (_, pending_quote) in pending_quotes {
+        write_payload(&pending_quote, &mut writer)?;
+    }
     Ok(())
 }
 
@@ -52,13 +70,14 @@ fn is_valid_payload(payload: &[u8]) -> bool {
     return payload.starts_with(b"B6034") && payload.len() == 215;
 }
 
-fn parse_payload(payload: &[u8]) -> Result<Payload, Box<dyn Error>> {
+fn parse_payload(payload: &[u8], captured_time: &Duration) -> Result<Payload, Box<dyn Error>> {
     let issue = payload[5..17].try_into()?;
     let bids = parse_levels(&payload[29..89]);
     let asks = parse_levels(&payload[96..156]);
-    let accepted_time = parse_timestamps(&payload[206..214]);
+    let accepted_time = parse_timestamp(&payload[206..214]);
+    let converted_accepted_time = convert_accepted_time(captured_time, accepted_time);
     Ok(Payload {
-        accepted_time,
+        accepted_time: converted_accepted_time,
         issue,
         bids,
         asks,
@@ -87,9 +106,8 @@ fn parse_digits(data: &[u8]) -> u32 {
     return quantity;
 }
 
-// TODO: quote accepted timeは KSTなのでUTCに変換。
 // TODO: ここもRVOが働くのか調べる。
-fn parse_timestamps(timestamp_bytes: &[u8]) -> Duration {
+fn parse_timestamp(timestamp_bytes: &[u8]) -> Duration {
     let hours = parse_digits(&timestamp_bytes[..2]);
     let minutes = parse_digits(&timestamp_bytes[2..4]);
     let seconds = parse_digits(&timestamp_bytes[4..6]);
@@ -100,13 +118,28 @@ fn parse_timestamps(timestamp_bytes: &[u8]) -> Duration {
     );
 }
 
+fn convert_accepted_time(captured_utc: &Duration, accepted_kst: Duration) -> Duration {
+    let offset = Duration::from_secs(9 * 3600);
+    let day_seconds = 24 * 60 * 60;
+    let day = Duration::from_secs(day_seconds);
+    let captured_kst = *captured_utc + offset;
+    let captured_day = Duration::from_secs(captured_kst.as_secs() / day_seconds * day_seconds);
+    let candidate = captured_day + accepted_kst;
+    let accepted = if candidate <= captured_kst {
+        candidate
+    } else {
+        candidate - day
+    };
+    return accepted - offset;
+}
+
 fn write_payload(packet: &Payload, writer: &mut impl Write) -> io::Result<()> {
     write!(writer, "{}", String::from_utf8_lossy(&packet.issue))?;
     let secs = packet.accepted_time.as_secs();
     write!(
         writer,
         " {:02}:{:02}:{:02}.{:02}",
-        secs / 3600,
+        (secs / 3600) % 24,
         (secs / 60) % 60,
         secs % 60,
         packet.accepted_time.subsec_millis() / 10,
