@@ -4,8 +4,8 @@ pub const KST_OFFSET: Duration = Duration::from_secs(9 * 3600);
 
 #[derive(Default)]
 pub struct Level {
-    pub price: u32,
-    pub quantity: u32,
+    pub price: [u8; 5],
+    pub quantity: [u8; 7],
 }
 
 pub struct Payload {
@@ -37,12 +37,14 @@ pub fn parse_payload(payload: &[u8], captured_time: &Duration) -> Result<Payload
 fn parse_levels(levels: &[u8]) -> [Level; 5] {
     let mut offset = 0;
     let mut parsed_levels: [Level; 5] = Default::default();
-    // TODO:そもそもintに変換すべきかという問題を検討。
     for i in 0..5 {
-        let price = parse_digits(&levels[offset..offset + 5]);
-        let quantity = parse_digits(&levels[offset + 5..offset + 12]);
+        parsed_levels[i]
+            .price
+            .copy_from_slice(&levels[offset..offset + 5]);
+        parsed_levels[i]
+            .quantity
+            .copy_from_slice(&levels[offset + 5..offset + 12]);
         offset += 12;
-        parsed_levels[i] = Level { quantity, price };
     }
     return parsed_levels;
 }
