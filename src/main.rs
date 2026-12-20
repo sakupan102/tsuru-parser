@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let file = File::open("assets/mdf-kospi200.20110216-0.pcap")?;
     let mut pcap_reader = PcapReader::new(file)?;
     let mut writer = BufWriter::new(io::stdout().lock());
-    let mut pending_quotes: BTreeMap<Duration, Payload> = BTreeMap::new();
+    let mut pending_quotes: BTreeMap<Duration, Vec<Payload>> = BTreeMap::new();
     while let Some(packet) = pcap_reader.next_packet() {
         let packet = packet?;
         let captured_time = packet.timestamp();
@@ -41,17 +41,24 @@ fn main() -> Result<(), Box<dyn Error>> {
             write_payload(&parsed_payload, &mut writer)?;
             continue;
         }
-        while let Some(pending_quote) = pending_quotes.first_entry() {
-            if *pending_quote.key() >= captured_time - REORDER_WINDOW {
+        while let Some(pending_quote_list) = pending_quotes.first_entry() {
+            if *pending_quote_list.key() >= captured_time - REORDER_WINDOW {
                 break;
             }
-            write_payload(pending_quote.get(), &mut writer)?;
-            pending_quote.remove();
+            for payload in pending_quote_list.get() {
+                write_payload(payload, &mut writer)?;
+            }
+            pending_quote_list.remove();
         }
-        pending_quotes.insert(parsed_payload.accepted_time, parsed_payload);
+        pending_quotes
+            .entry(parsed_payload.accepted_time)
+            .or_default()
+            .push(parsed_payload);
     }
     for (_, pending_quote) in pending_quotes {
-        write_payload(&pending_quote, &mut writer)?;
+        for payload in pending_quote {
+            write_payload(&payload, &mut writer)?;
+        }
     }
     Ok(())
 }
