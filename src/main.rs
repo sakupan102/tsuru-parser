@@ -2,22 +2,16 @@ mod capture;
 mod output;
 mod parser;
 
+use std::collections::BTreeMap;
+use std::env;
+use std::error::Error;
+use std::fs::File;
+use std::io::{self, BufWriter};
+use std::time::Duration;
+
 use pcap_file::pcap::PcapReader;
 
-use std::{
-    collections::BTreeMap,
-    env::args_os,
-    error::Error,
-    fs::File,
-    io::{self, BufWriter},
-    time::Duration,
-};
-
-use crate::{
-    capture::quote_udp_payload,
-    output::write_payload,
-    parser::{Payload, is_valid_payload, parse_payload},
-};
+use crate::parser::Payload;
 
 const REORDER_WINDOW: Duration = Duration::from_secs(3);
 
@@ -30,15 +24,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     while let Some(packet) = pcap_reader.next_packet() {
         let packet = packet?;
         let captured_time = packet.timestamp();
-        let Some(payload) = quote_udp_payload(packet.data())? else {
+        let Some(payload) = capture::quote_udp_payload(packet.data())? else {
             continue;
         };
-        if !is_valid_payload(payload) {
+        if !parser::is_valid_payload(payload) {
             continue;
         }
-        let parsed_payload = parse_payload(payload, &captured_time)?;
+        let parsed_payload = parser::parse_payload(payload, &captured_time)?;
         if !reorder {
-            write_payload(&parsed_payload, &mut writer)?;
+            output::write_payload(&parsed_payload, &mut writer)?;
             continue;
         }
         while let Some(pending_quote_list) = pending_quotes.first_entry() {
@@ -46,7 +40,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 break;
             }
             for payload in pending_quote_list.get() {
-                write_payload(payload, &mut writer)?;
+                output::write_payload(payload, &mut writer)?;
             }
             pending_quote_list.remove();
         }
@@ -57,7 +51,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     for (_, pending_quote) in pending_quotes {
         for payload in pending_quote {
-            write_payload(&payload, &mut writer)?;
+            output::write_payload(&payload, &mut writer)?;
         }
     }
     Ok(())
@@ -65,7 +59,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 fn parse_reorder_flag() -> io::Result<bool> {
     let mut reorder = false;
-    for arg in args_os().skip(1) {
+    for arg in env::args_os().skip(1) {
         match arg.to_str() {
             Some("-r") => reorder = true,
             _ => {

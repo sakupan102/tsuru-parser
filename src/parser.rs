@@ -1,4 +1,5 @@
-use std::{error::Error, time::Duration};
+use std::error::Error;
+use std::time::Duration;
 
 pub const KST_OFFSET: Duration = Duration::from_secs(9 * 3600);
 
@@ -34,26 +35,20 @@ pub fn parse_payload(payload: &[u8], captured_time: &Duration) -> Result<Payload
 }
 
 fn parse_levels(levels: &[u8]) -> [Level; 5] {
-    let mut offset = 0;
     let mut parsed_levels: [Level; 5] = Default::default();
-    for i in 0..5 {
-        parsed_levels[i]
-            .price
-            .copy_from_slice(&levels[offset..offset + 5]);
-        parsed_levels[i]
-            .quantity
-            .copy_from_slice(&levels[offset + 5..offset + 12]);
-        offset += 12;
+    for (level, bytes) in parsed_levels.iter_mut().zip(levels.chunks_exact(12)) {
+        level.price.copy_from_slice(&bytes[..5]);
+        level.quantity.copy_from_slice(&bytes[5..]);
     }
-    return parsed_levels;
+    parsed_levels
 }
 
 fn parse_digits(data: &[u8]) -> u32 {
-    let mut quantity: u32 = 0;
+    let mut value = 0u32;
     for digit in data {
-        quantity = quantity * 10 + u32::from(digit - b'0');
+        value = value * 10 + u32::from(digit - b'0');
     }
-    return quantity;
+    value
 }
 
 fn parse_timestamp(timestamp_bytes: &[u8]) -> Duration {
@@ -61,10 +56,10 @@ fn parse_timestamp(timestamp_bytes: &[u8]) -> Duration {
     let minutes = parse_digits(&timestamp_bytes[2..4]);
     let seconds = parse_digits(&timestamp_bytes[4..6]);
     let centiseconds = parse_digits(&timestamp_bytes[6..8]);
-    return Duration::new(
-        (hours * 3600 + minutes * 60 + seconds).into(),
+    Duration::new(
+        u64::from(hours * 3600 + minutes * 60 + seconds),
         centiseconds * 10_000_000,
-    );
+    )
 }
 
 fn convert_accepted_time(captured_utc: &Duration, accepted_kst: Duration) -> Duration {
@@ -78,5 +73,5 @@ fn convert_accepted_time(captured_utc: &Duration, accepted_kst: Duration) -> Dur
     } else {
         candidate - day
     };
-    return accepted - KST_OFFSET;
+    accepted - KST_OFFSET
 }

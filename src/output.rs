@@ -2,9 +2,10 @@ use std::io::{self, Write};
 
 use crate::parser::{KST_OFFSET, Level, Payload};
 
-pub fn write_payload(packet: &Payload, writer: &mut impl Write) -> io::Result<()> {
-    write!(writer, "{}", String::from_utf8_lossy(&packet.issue))?;
-    let kst = packet.accepted_time + KST_OFFSET;
+/// Writes one quote in KST, with bids in reverse order followed by asks.
+pub fn write_payload(payload: &Payload, writer: &mut impl Write) -> io::Result<()> {
+    write!(writer, "{}", String::from_utf8_lossy(&payload.issue))?;
+    let kst = payload.accepted_time + KST_OFFSET;
     let secs = kst.as_secs();
     write!(
         writer,
@@ -12,13 +13,13 @@ pub fn write_payload(packet: &Payload, writer: &mut impl Write) -> io::Result<()
         (secs / 3600) % 24,
         (secs / 60) % 60,
         secs % 60,
-        packet.accepted_time.subsec_millis() / 10,
+        kst.subsec_millis() / 10,
     )?;
-    for bid in packet.bids.iter().rev() {
+    for bid in payload.bids.iter().rev() {
         write_level(bid, writer)?;
     }
 
-    for ask in &packet.asks {
+    for ask in &payload.asks {
         write_level(ask, writer)?;
     }
 

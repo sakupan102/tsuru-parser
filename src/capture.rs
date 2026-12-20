@@ -1,4 +1,5 @@
-use etherparse::{SlicedPacket, TransportSlice, err::packet::SliceError};
+use etherparse::err::packet::SliceError;
+use etherparse::{SlicedPacket, TransportSlice};
 
 const ETHERNET_HEADER_LEN: usize = 14;
 const IPV4_HEADER_LEN: usize = 20;
