@@ -33,7 +33,6 @@ pub fn parse_payload(payload: &[u8], captured_time: &Duration) -> Result<Payload
     })
 }
 
-// TODO: RVOが働いているか調べる。
 fn parse_levels(levels: &[u8]) -> [Level; 5] {
     let mut offset = 0;
     let mut parsed_levels: [Level; 5] = Default::default();
@@ -57,7 +56,6 @@ fn parse_digits(data: &[u8]) -> u32 {
     return quantity;
 }
 
-// TODO: ここもRVOが働くのか調べる。
 fn parse_timestamp(timestamp_bytes: &[u8]) -> Duration {
     let hours = parse_digits(&timestamp_bytes[..2]);
     let minutes = parse_digits(&timestamp_bytes[2..4]);
