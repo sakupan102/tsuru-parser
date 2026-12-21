@@ -28,7 +28,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let parsed_payload = parser::parse_payload(payload, &captured_time)?;
         if !reorder {
-            output::write_payload(&parsed_payload, &mut writer)?;
+            parsed_payload.emit(&mut writer)?;
             continue;
         }
         pending_quotes.enqueue(parsed_payload, captured_time, &mut writer)?;
