@@ -1,11 +1,22 @@
 # Implementation Notes
 
-## Reordering Using a B-tree
+## Reordering
+
 Market data sent by the exchange over UDP may arrive out of order. The `-r` option therefore outputs quotes in acceptance-time order.
 
-A straightforward approach would be to store all quotes in a list and sort them by acceptance time. However, market data arrives continuously, making this approach impractical. In this problem, the maximum delay between acceptance at the exchange and arrival at the parser is three seconds, which allows us to use a B-tree instead.
+### Initial B-tree Approach
 
-We store incoming quotes in the B-tree. Whenever a quote arrives, we use its capture time to output buffered quotes with acceptance times earlier than `capture_time - 3 seconds`, since no subsequent quote can precede them. This allows us to reorder quotes while keeping memory usage low.
+A straightforward approach would be to store all quotes in a list and sort them by acceptance time. However, market data arrives continuously, making this approach impractical. In this problem, the maximum delay between acceptance at the exchange and capture is three seconds, which allows us to use a B-tree instead.
+
+I initially stored incoming quotes in a B-tree indexed by acceptance time. Whenever a quote arrived, I used its capture time to output buffered quotes with acceptance times earlier than `capture_time - 3 seconds`, since no subsequent quote can precede them when capture timestamps are chronological. This allows quotes to be reordered while keeping memory usage low.
+
+### Further Optimization with a Ring Buffer
+
+The B-tree approach incurs the cost of tree traversal and repeated heap allocations as new acceptance timestamps are inserted and expired ones are removed. The three-second reordering window and the centisecond precision of acceptance times provide an opportunity to simplify this data structure.
+
+I therefore replaced the B-tree with a fixed-size ring buffer of 301 buckets. Each bucket contains a `Vec<Payload>`, allowing multiple quotes with the same acceptance time to be stored in arrival order. The bucket index is calculated by taking the acceptance time in epoch centiseconds modulo 301. Two pointers track the logical range of pending timestamps so that quotes can be emitted in acceptance-time order, even when the buffer wraps around.
+
+Once a bucket's quotes have been emitted, its vector is cleared and its allocated capacity is retained for reuse. This reduces the frequency of heap allocations and eliminates the tree lookup cost, at the expense of retaining memory for future quotes.
 
 ## Resolving Acceptance Dates
 
@@ -21,7 +32,7 @@ This preserves chronological ordering across midnight.
 
 ## Optimization
 
-A market data parser must process incoming packets and deliver the resulting data to downstream systems with low latency so that they can respond quickly to market changes. This workload reads packets from a PCAP file and writes quotes to standard output. In a live system, packet reception and downstream delivery would use different mechanisms. Although file I/O and output formatting contribute substantially to the overall execution time, I focused the optimization on market data parsing, which is central to both workloads.
+A market data parser must process incoming packets and deliver the resulting data to downstream systems with low latency so that they can respond quickly to market changes. This workload reads packets from a PCAP file and writes quotes to standard output. In a live system, packet reception and downstream delivery would use different mechanisms. Although file I/O and output formatting contribute substantially to the overall execution time, I focused the optimization on market data parsing and quote reordering, which are central to both workloads.
 
 ### Fixed-layout IPv4/UDP Fast Path
 
@@ -48,7 +59,7 @@ To measure the effect of this optimization, I compared commits `66b180e` and `22
 
 The fast path reduced the measured total parsing time by approximately 35% across these percentiles. Summing the measurements for an entire capture also reduces the relative effect of the timer's limited resolution.
 
-### Cold Path Annotation Experiment
+### Cold Path Annotation (No Consistent Performance Improvement)
 
 Starting with Rust 1.95, [`std::hint::cold_path()`](https://doc.rust-lang.org/std/hint/fn.cold_path.html) can be used to mark a code path as unlikely to execute, allowing the compiler to optimize the common path. I experimented with this hint to see whether it could improve branch prediction and reduce parsing latency.
 
