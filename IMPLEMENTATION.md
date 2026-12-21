@@ -8,7 +8,7 @@ Market data sent by the exchange over UDP may arrive out of order. The `-r` opti
 
 A straightforward approach would be to store all quotes in a list and sort them by acceptance time. However, market data arrives continuously, making this approach impractical. In this problem, the maximum delay between acceptance at the exchange and capture is three seconds, which allows us to use a B-tree instead.
 
-I initially stored incoming quotes in a B-tree indexed by acceptance time. Whenever a quote arrived, I used its capture time to output buffered quotes with acceptance times earlier than `capture_time - 3 seconds`, since no subsequent quote can precede them when capture timestamps are chronological. This allows quotes to be reordered while keeping memory usage low.
+I initially stored incoming quotes in a B-tree indexed by acceptance time. Whenever a quote arrived, I used its capture time to output buffered quotes with acceptance times earlier than `capture_time - 3 seconds`, since no subsequent quote can precede them when capture timestamps are chronological. This allows quotes to be reordered while keeping memory usage low. See the [original B-tree reordering implementation](https://github.com/sakupan102/tsuru-parser/blob/e377cbce431d293e391bda811eae4c925ca5cac5/src/main.rs#L38-L57).
 
 ### Further Optimization with a Ring Buffer
 
@@ -16,7 +16,7 @@ The B-tree approach incurs the cost of tree traversal and repeated heap allocati
 
 I therefore replaced the B-tree with a fixed-size ring buffer of 301 buckets. Each bucket contains a `Vec<Payload>`, allowing multiple quotes with the same acceptance time to be stored in arrival order. The bucket index is calculated by taking the acceptance time in epoch centiseconds modulo 301. Two pointers track the logical range of pending timestamps so that quotes can be emitted in acceptance-time order, even when the buffer wraps around.
 
-Once a bucket's quotes have been emitted, its vector is cleared and its allocated capacity is retained for reuse. This reduces the frequency of heap allocations and eliminates the tree lookup cost, at the expense of retaining memory for future quotes.
+Once a bucket's quotes have been emitted, its vector is cleared and its allocated capacity is retained for reuse. This reduces the frequency of heap allocations and eliminates the tree lookup cost, at the expense of retaining memory for future quotes. See [`PendingQuotes` in `src/queue.rs`](https://github.com/sakupan102/tsuru-parser/blob/90893a060244d31f828ef473b0324425affd532e/src/queue.rs#L7-L62).
 
 ## Resolving Acceptance Dates
 
@@ -28,7 +28,7 @@ Given the maximum delay of three seconds between acceptance and capture, the par
 - If the resulting acceptance timestamp is later than the capture timestamp, subtract one day from the acceptance timestamp.
 - Convert the resolved acceptance timestamp back to UTC and represent it as the elapsed time since the Unix epoch.
 
-This preserves chronological ordering across midnight.
+This preserves chronological ordering across midnight. See [`convert_accepted_time()` in `src/parser.rs`](https://github.com/sakupan102/tsuru-parser/blob/90893a060244d31f828ef473b0324425affd532e/src/parser.rs#L109-L121).
 
 ## Optimization
 
@@ -46,7 +46,7 @@ Analysis of the supplied PCAP yielded the following packet counts.
 
 Nearly all packets in the capture use untagged Ethernet, IPv4 without options, and UDP. In this case, the Ethernet, IPv4, and UDP headers have fixed lengths, allowing the parser to extract the UDP payload directly at a known offset.
 
-I introduced a specialized fast path that checks the expected header layout, packet lengths, fragmentation flags, and destination port before extracting the payload. Packets that do not satisfy these checks fall back to the general-purpose parser provided by `etherparse`. All 16,004 valid quotes in the supplied capture satisfy the fast-path checks.
+I introduced a specialized fast path that checks the expected header layout, packet lengths, fragmentation flags, and destination port before extracting the payload. Packets that do not satisfy these checks fall back to the general-purpose parser provided by `etherparse`. All 16,004 valid quotes in the supplied capture satisfy the fast-path checks. See the [IPv4/UDP payload extraction in `src/capture.rs`](https://github.com/sakupan102/tsuru-parser/blob/90893a060244d31f828ef473b0324425affd532e/src/capture.rs#L13-L43).
 
 To measure the effect of this optimization, I compared commits `66b180e` and `222b692` in release mode. After five warm-up executions, I ran each revision 100 times in randomized order, with standard output redirected to `/dev/null`. For each execution, I summed the measured time spent extracting and parsing all 16,004 valid quotes. The following table reports percentiles of these per-execution totals in normal mode.
 
