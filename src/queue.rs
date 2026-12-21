@@ -49,13 +49,7 @@ impl PendingQuotes {
     }
 
     pub fn clear(&mut self, writer: &mut impl Write) -> io::Result<()> {
-        for bucket in &mut self.quotes {
-            for payload in bucket.iter() {
-                payload.emit(writer)?;
-            }
-            bucket.clear();
-        }
-        Ok(())
+        self.output(self.start, self.end, writer)
     }
 }
 
